@@ -59,7 +59,7 @@ def cnr2000_urls():
     """URL of each page (line i = page i)."""
     path = download(CNR_URLS_URL, RAW / "cnr-2000.urls.gz")
     with gzip.open(path, "rt") as f:
-        return f.read().split("\n")[:325_557]
+        return f.read().split("\n")[:325_557]  # one URL per matrix node
 
 
 def host_of(url):
@@ -69,6 +69,7 @@ def host_of(url):
 
 def cnr2000_hosts():
     """Host id per page (int array) and the host names."""
+    # host id = index of the page's host in the sorted list of names
     names, host = np.unique([host_of(url) for url in cnr2000_urls()], return_inverse=True)
     return host.astype(np.int64), names
 

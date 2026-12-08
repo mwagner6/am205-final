@@ -28,6 +28,7 @@ def run(power_only=False, mc_only=False):
     """Time all curves (power_only / mc_only re-run one part and keep the other's results)."""
     numba.set_num_threads(min(THREADS, numba.config.NUMBA_NUM_THREADS))
     label, true_ranks, graph = setup("cnr2000", ALPHA)
+    # a partial re-run starts from the saved results
     results = pickle.loads(RESULTS.read_bytes()) if (power_only or mc_only) else {}
     if mc_only:
         x0, _ = blockrank_x0(graph)  # same estimate; its saved timing is kept
@@ -132,7 +133,7 @@ def plot(results):
                                          ("BlockRank, x0 free", results["blockrank_power"], False)):
             reached = curve["error"] < target
             k = np.argmax(reached) if reached.any() else -1  # first step below the target
-            work = curve["work"][k] + (x0["work"] if x0_included else 0)
+            work = curve["work"][k] + (x0["work"] if x0_included else 0)  # add x0's cost if counted
             seconds = curve["seconds"][k] + (x0["seconds"] if x0_included else 0)
             cells.append(f"{name} {work / n_links:5.1f} steps {1e3 * seconds:6.1f} ms")
         print(f"  to {target:g}: " + " | ".join(cells))

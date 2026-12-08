@@ -34,10 +34,10 @@ def describe(label, n_pages, n_links, out_degree, in_ptr, in_src, block_of, extr
     # share of each block's external in-links that land on its single most-linked page
     block_external = np.bincount(block_of, weights=external_in, minlength=n_blocks)
     top_page_external = np.zeros(n_blocks)
-    np.maximum.at(top_page_external, block_of, external_in)
-    linked = block_external > 0
+    np.maximum.at(top_page_external, block_of, external_in)  # max over each block's pages
+    linked = block_external > 0  # blocks with any in-links from outside
     top_share = top_page_external[linked].sum() / block_external[linked].sum()
-    vector_mib = 8 * n_pages / 2**20
+    vector_mib = 8 * n_pages / 2**20  # one float64 per page
     print(f"\n{label}{extra}")
     print(f"  pages {n_pages:,}   links {n_links:,}   links per page {n_links / n_pages:.1f}   "
           f"no out-links {np.mean(out_degree == 0):.1%}")
@@ -76,7 +76,7 @@ def webbase():
 
 
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["cnr2000", "webbase2001"]
+    which = sys.argv[1:] or ["cnr2000", "webbase2001"]  # default: both datasets
     if "cnr2000" in which:
         cnr()
     if "webbase2001" in which:

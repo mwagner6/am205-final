@@ -29,9 +29,9 @@ def block_stats(A, block_of):
     links = A.tocoo()  # links.row[k] -> links.col[k]
     internal = block_of[links.row] == block_of[links.col]  # link stays inside its block
     n_blocks = int(block_of.max()) + 1
-    in_links = np.bincount(block_of[links.col], minlength=n_blocks)
+    in_links = np.bincount(block_of[links.col], minlength=n_blocks)  # in-links per block
     internal_in_links = np.bincount(block_of[links.col], weights=internal, minlength=n_blocks)
-    out_degree = np.diff(A.tocsr().indptr)
+    out_degree = np.diff(A.tocsr().indptr)  # out-links per page
     internal_out_links = np.bincount(links.row, weights=internal, minlength=A.shape[0])
     # per page: chance that a random out-link stays in the block
     stay_share = np.divide(internal_out_links, out_degree, out=np.zeros(A.shape[0]),
@@ -52,7 +52,7 @@ def enforce_retention(A, block_of, min_retention=0.5, max_rounds=50, verbose=Tru
     block_of = np.unique(block_of, return_inverse=True)[1]  # labels 0, 1, 2, ...
     for round_no in range(max_rounds):
         stats = block_stats(A, block_of)
-        failing = np.flatnonzero(stats["retention"] < min_retention)
+        failing = np.flatnonzero(stats["retention"] < min_retention)  # blocks to merge this round
         n_blocks = block_of.max() + 1
         if verbose:
             print(f"  round {round_no}: {n_blocks:,} blocks, {failing.size:,} below retention "
@@ -63,7 +63,7 @@ def enforce_retention(A, block_of, min_retention=0.5, max_rounds=50, verbose=Tru
         links_out.setdiag(0)  # only links between different blocks count
         links_out.eliminate_zeros()
         links_in = links_out.T.tocsr()  # [I, J] = links J -> I (in-links of I by source)
-        merge_into = np.full(failing.size, -1)
+        merge_into = np.full(failing.size, -1)  # -1 = no neighbour to merge into
         for t, block in enumerate(failing):
             row = links_in.getrow(block)
             if row.nnz == 0:
@@ -75,8 +75,8 @@ def enforce_retention(A, block_of, min_retention=0.5, max_rounds=50, verbose=Tru
                                 (failing[has_target], merge_into[has_target])),
                                shape=(n_blocks, n_blocks))
         _, new_label = connected_components(merges, directed=False)  # chains A->B->C merge too
-        block_of = new_label[block_of]
-    return np.unique(block_of, return_inverse=True)[1]
+        block_of = new_label[block_of]  # relabel pages by their merged block
+    return np.unique(block_of, return_inverse=True)[1]  # relabel 0, 1, 2, ... again
 
 
 def host_blocks(A, min_retention=0.5, verbose=True):
@@ -119,7 +119,7 @@ def summarize(A, block_of):
           f"(largest = {100 * size.max() / size.sum():.1f}% of pages)")
     print(f"  retention r_I  min/25/50/75/max: {quartiles(retention)}")
     print(f"  stay prob s_I  min/25/50/75/max: {quartiles(stay)}")
-    page_share = size / size.sum()
+    page_share = size / size.sum()  # weight each block by its share of pages
     print(f"  page-weighted mean retention {np.dot(page_share, retention):.3f}, "
           f"stay {np.dot(page_share, stay):.3f}")
 

@@ -31,8 +31,8 @@ WALK_COUNTS = np.unique(np.logspace(4, 7, 7).astype(int))  # default Monte Carlo
 
 def block_sort(A, block_of, true_ranks):
     """Renumber pages so each block's pages are contiguous (original order kept inside a block)."""
-    order = np.argsort(block_of, kind="stable")
-    A_sorted = A[order][:, order].tocsr()
+    order = np.argsort(block_of, kind="stable")  # new page r is old page order[r]
+    A_sorted = A[order][:, order].tocsr()  # permute rows and columns together
     A_sorted.sort_indices()
     return A_sorted, block_of[order], true_ranks[order]
 
@@ -53,6 +53,7 @@ def index_arrays(A, block_of):
     def inverse(degree):  # 1/degree, and 0 for pages with no out-links
         return np.divide(1.0, degree, out=np.zeros(n_pages), where=degree > 0)
 
+    # first page of each block (pages are already block-sorted), plus the end
     block_start = np.searchsorted(block_of, np.arange(n_blocks + 1)).astype(np.int64)
     return {
         "n_pages": n_pages, "n_blocks": n_blocks, "n_links": A.nnz,
@@ -74,13 +75,14 @@ def setup(dataset, alpha):
     A, label = load_dataset(dataset)
     block_of = load_blocks(name=dataset)
     P, dangling = transition_matrix(A)
+    # reference solution, far more accurate than any target used
     true_ranks, _ = pagerank_power(P, dangling, alpha=alpha, tol=1e-13, max_iter=100_000)
     A_sorted, block_of_sorted, true_ranks_sorted = block_sort(A, block_of, true_ranks)
     return label, true_ranks_sorted, index_arrays(A_sorted, block_of_sorted)
 
 
 def l1_error(ranks, true_ranks):
-    return np.abs(ranks / ranks.sum() - true_ranks).sum()
+    return np.abs(ranks / ranks.sum() - true_ranks).sum()  # normalise, then L1 distance
 
 
 def power_curves(graph, true_ranks, alpha, starts, target=1e-10, max_steps=20_000, repeats=5):
@@ -100,7 +102,7 @@ def power_curves(graph, true_ranks, alpha, starts, target=1e-10, max_steps=20_00
         curve = [l1_error(ranks, true_ranks)]
         while curve[-1] >= target and len(curve) <= max_steps:
             fk.power_step(*step_args, ranks, new_ranks, sent)
-            ranks, new_ranks = new_ranks, ranks
+            ranks, new_ranks = new_ranks, ranks  # swap buffers
             curve.append(l1_error(ranks, true_ranks))
         errors[name] = np.array(curve)
 
@@ -115,7 +117,7 @@ def power_curves(graph, true_ranks, alpha, starts, target=1e-10, max_steps=20_00
             for i in range(seconds.size):
                 t = time.perf_counter()
                 fk.power_step(*step_args, ranks, new_ranks, sent)
-                seconds[i] = time.perf_counter() - t
+                seconds[i] = time.perf_counter() - t  # each step timed on its own
                 ranks, new_ranks = new_ranks, ranks
             step_times[name].append(seconds)
     # each step's time is the fastest over the repeats
@@ -126,6 +128,7 @@ def power_curves(graph, true_ranks, alpha, starts, target=1e-10, max_steps=20_00
 def block_solve(weight, dangling_weight, teleport, alpha):
     """PageRank of the small block graph by a direct dense solve."""
     n_blocks = teleport.size
+    # (I - alpha (W^T + teleport dangling^T)) x = (1 - alpha) teleport
     system = np.eye(n_blocks) - alpha * (weight.T + np.outer(teleport, dangling_weight))
     block_ranks = np.linalg.solve(system, (1 - alpha) * teleport)
     return block_ranks / block_ranks.sum()
@@ -143,8 +146,8 @@ def blockrank_x0(graph):
                                              graph["inv_out_degree"], graph["is_dangling"],
                                              graph["block_start"], graph["block_of"], local_ranks)
     block_ranks = block_solve(weight, dangling_weight, graph["block_teleport"], ALPHA)
-    x0 = block_ranks[graph["block_of"]] * local_ranks
-    local_links_per_block = np.diff(graph["local_in_ptr"][graph["block_start"]])
+    x0 = block_ranks[graph["block_of"]] * local_ranks  # block's rank x rank within block
+    local_links_per_block = np.diff(graph["local_in_ptr"][graph["block_start"]])  # per sweep
     work = int(iterations @ local_links_per_block) + graph["n_links"]  # local sweeps + block graph
     return x0 / x0.sum(), work
 
@@ -168,17 +171,17 @@ def mc_run(graph, true_ranks, n_walks, seed, x0=None):
     if x0 is None:  # plain MC: walks start from the teleport distribution
         source = np.full(n_pages, (1 - ALPHA) / n_pages)
     else:  # BlockRank + MC: walks start from the residual of x0 (one power step's change)
-        sent = x0 * graph["inv_out_degree"]
+        sent = x0 * graph["inv_out_degree"]  # one power step from x0, pushed along out-links
         received = np.bincount(graph["out_dst"], weights=np.repeat(sent, graph["out_degree"]),
                                minlength=n_pages)
-        received += x0[graph["is_dangling"]].sum() / n_pages
+        received += x0[graph["is_dangling"]].sum() / n_pages  # dangling rank spread uniformly
         source = (1 - ALPHA) / n_pages - x0 + ALPHA * received
         work += graph["n_links"]
     start_pages, weights = fk.systematic_starts(source, n_walks, np.random.default_rng(seed))
     visits, link_steps = fk.walk_one_at_a_time(graph["out_ptr"], graph["out_dst"],
                                                graph["out_degree"], start_pages, weights, ALPHA,
                                                seed)
-    estimate = visits if x0 is None else x0 + visits
+    estimate = visits if x0 is None else x0 + visits  # walks estimate the correction to x0
     estimate = estimate / estimate.sum()
     return time.perf_counter() - t, np.abs(estimate - true_ranks).sum(), work + link_steps
 
@@ -193,5 +196,5 @@ def mc_curve(graph, true_ranks, x0=None, walk_counts=None):
         for j, n_walks in enumerate(walk_counts):
             seconds[seed, j], errors[seed, j], work[seed, j] = mc_run(
                 graph, true_ranks, int(n_walks), 1000 * seed + j, x0)
-    std_error = errors.std(0, ddof=1) / np.sqrt(MC_SEEDS)
+    std_error = errors.std(0, ddof=1) / np.sqrt(MC_SEEDS)  # standard error of the mean
     return seconds.mean(0), work.mean(0), errors.mean(0), std_error

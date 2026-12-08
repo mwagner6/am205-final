@@ -38,12 +38,12 @@ def transpose(ptr, idx, n_cols):
         count[idx[k] + 1] += 1
     for col in range(n_cols):  # running sum -> start of each new row
         count[col + 1] += count[col]
-    next_slot = count[:-1].copy()
+    next_slot = count[:-1].copy()  # next free position in each new row
     new_idx = np.empty(idx.size, dtype=np.int32)
     for row in range(ptr.size - 1):
         for k in range(ptr[row], ptr[row + 1]):
             col = idx[k]
-            new_idx[next_slot[col]] = row
+            new_idx[next_slot[col]] = row  # entry (row, col) becomes (col, row)
             next_slot[col] += 1
     return count, new_idx
 
@@ -53,7 +53,7 @@ def fill_rewired(out_ptr, out_dst, kept_pages, new_id, sub_ptr, sub_dst):
     """Copy the out-links of the kept pages, each target relabeled through new_id."""
     for row in prange(kept_pages.size):
         page = kept_pages[row]
-        slot = sub_ptr[row]
+        slot = sub_ptr[row]  # where this page's links start in sub_dst
         for k in range(out_ptr[page], out_ptr[page + 1]):
             sub_dst[slot] = new_id[out_dst[k]]
             slot += 1
@@ -90,9 +90,9 @@ def fill_permuted(in_ptr, in_src, new_to_old, old_to_new, new_ptr, new_src):
 def permute(in_ptr, in_src, new_to_old):
     """Relabel pages so new page r is old page new_to_old[r]."""
     old_to_new = np.empty(new_to_old.size, dtype=np.int32)
-    old_to_new[new_to_old] = np.arange(new_to_old.size, dtype=np.int32)
+    old_to_new[new_to_old] = np.arange(new_to_old.size, dtype=np.int32)  # inverse permutation
     new_ptr = np.zeros(new_to_old.size + 1, dtype=np.int64)
-    np.cumsum(np.diff(in_ptr)[new_to_old], out=new_ptr[1:])
+    np.cumsum(np.diff(in_ptr)[new_to_old], out=new_ptr[1:])  # in-degrees in the new order
     new_src = np.empty(in_src.size, dtype=np.int32)
     fill_permuted(in_ptr, in_src, new_to_old.astype(np.int64), old_to_new, new_ptr, new_src)
     return new_ptr, new_src
@@ -107,7 +107,7 @@ def subgraph(web, out_ptr, out_dst, host_order, fraction):
     n_hosts = int(np.searchsorted(np.cumsum(host_sizes[host_order]), fraction * web["n_pages"])) + 1
     keep_host = np.zeros(host_sizes.size, dtype=bool)
     keep_host[host_order[:n_hosts]] = True
-    if fraction >= 1:
+    if fraction >= 1:  # full graph: use the stored arrays as they are
         in_ptr, in_src = np.asarray(web["in_ptr"]), np.asarray(web["in_src"])
         kept_pages = np.arange(web["n_pages"])
     else:
@@ -195,9 +195,9 @@ def run_size(web, out_ptr, out_dst, host_order, fraction, rng):
         if order == "host-sorted":  # pages of each host next to each other
             new_to_old = np.argsort(sub_host, kind="stable")
         else:
-            new_to_old = rng.permutation(n_pages)
+            new_to_old = rng.permutation(n_pages)  # random page order
         order_in_ptr, order_in_src = permute(in_ptr, in_src, new_to_old)
-        out_degree = np.bincount(order_in_src, minlength=n_pages)
+        out_degree = np.bincount(order_in_src, minlength=n_pages)  # times each page is a source
         inv_out_degree = np.divide(1.0, out_degree, out=np.zeros(n_pages), where=out_degree > 0)
         step_args = (order_in_ptr, order_in_src, inv_out_degree, out_degree == 0, ALPHA)
         result["step_seconds"][order] = time_step(step_args, n_pages)
@@ -317,6 +317,7 @@ def plot(results):
                              ("sorting_speedup", draw_sorting_speedup, False),
                              ("mc_order", draw_mc_order, False)):
         save_panel(f"cache_webbase_{name}", draw, results, ylog)
+    # summary table: one row per subgraph size
     print(f"\n{'x L3':>8}" + "".join(f"{o + ' ms/step':>22}" for o in ORDERS)
           + f"{'steps':>7}" + "".join(f"{'MC ' + o + ' s':>18}" for o in ORDERS))
     for r, x in zip(results, multiples_of_l3(results)):

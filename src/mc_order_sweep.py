@@ -27,7 +27,7 @@ VARIANTS = ("random order", "grouped", "start order")
 def time_variants(out_ptr, out_dst, block_of, n_pages, rng):
     """Seconds for the same MC_WALKS start pages in the three walker orders
     (best of 2, alternating which variant runs first)."""
-    start_pages = np.sort(rng.integers(0, n_pages, MC_WALKS)).astype(np.int64)
+    start_pages = np.sort(rng.integers(0, n_pages, MC_WALKS)).astype(np.int64)  # uniform starts
     weights = np.full(MC_WALKS, (1 - ALPHA) / MC_WALKS)
     shuffled = start_pages[rng.permutation(MC_WALKS)]  # same starts, random order
     out_degree = np.diff(out_ptr)
@@ -63,7 +63,7 @@ def main():
         new_to_old = np.argsort(sub_host, kind="stable")  # host-sorted page order
         sorted_in_ptr, sorted_in_src = permute(in_ptr, in_src, new_to_old)
         sorted_out_ptr, sorted_out_dst = transpose(sorted_in_ptr, sorted_in_src, n_pages)
-        del sorted_in_ptr, sorted_in_src
+        del sorted_in_ptr, sorted_in_src  # free memory before the walks
         result = {"fraction": fraction, "n_pages": n_pages, "vector_mib": 8 * n_pages / 2**20,
                   "mc_seconds": time_variants(sorted_out_ptr, sorted_out_dst,
                                               sub_host[new_to_old], n_pages, rng)}

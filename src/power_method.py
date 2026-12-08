@@ -20,7 +20,7 @@ def pagerank_power(P, dangling, alpha=0.85, tol=1e-12, max_iter=10_000):
         # mass that does not follow a link (teleport + dangling pages) is spread uniformly
         spread = alpha * (is_dangling @ ranks) + (1 - alpha) * ranks.sum()
         new_ranks = alpha * (P_transpose @ ranks) + spread * teleport
-        step_size = np.abs(new_ranks - ranks).sum()
+        step_size = np.abs(new_ranks - ranks).sum()  # L1 change in this step
         ranks = new_ranks
         error_bounds.append(step_size / (1 - alpha))  # guaranteed bound on the true L1 error
         if error_bounds[-1] < tol:
@@ -35,5 +35,5 @@ def transition_matrix(A):
     dangling = out_degree == 0
     inv_out_degree = np.zeros_like(out_degree)
     inv_out_degree[~dangling] = 1.0 / out_degree[~dangling]
-    P = sp.diags(inv_out_degree) @ A
+    P = sp.diags(inv_out_degree) @ A  # scale row i by 1/outdegree(i)
     return P.tocsr(), dangling
