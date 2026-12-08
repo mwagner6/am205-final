@@ -1,8 +1,6 @@
-# Applied Math Project
+# Blocking for PageRank (Power Iteration and Monte Carlo)
 
 ## Layout
-- `notebooks/` — exploratory Jupyter notebooks
-- `src/` — reusable code (models, solvers, utilities)
-- `data/` — datasets (large/raw files are git-ignored)
-- `figures/` — generated plots
-- `paper/` — write-up (LaTeX/Markdown)
+- `src/` — reusable code (models, solvers, utilities). Includes our core methods (MC and Power iteration), as well as the experiments that generate our plots.
+- `data/` — datasets (some gitignored)
+- `figures/` — Plot outputs
